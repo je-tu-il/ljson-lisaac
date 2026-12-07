@@ -1,0 +1,199 @@
+Header
+  + name := Ljson
+/*
+  ljson - Ultra-fast JSON parser/validator in LisaacOmega.
+  Usage: ljson <file.json>
+*/
+  - include := `#include <stdio.h>`;
+
+Private
+
+  - data:C_array Uint8
+  - len:Int
+  - pos:Int
+  - obj_count:Int
+  - arr_count:Int
+  - str_count:Int
+  - num_count:Int
+
+  - skip_ws <-
+  ( + c:Uint8
+    { (pos < len) && { c := data.at pos; (c = 32) || { c = 10 } || { c = 13 } || { c = 9 } } }.while_do {
+      pos := pos + 1
+    }
+  )
+
+  - parse_string :Boolean <-
+  ( + ok:Boolean
+    + c:Uint8
+    if ((pos < len) && { data.at pos = 34 }) then {
+      pos := pos + 1
+      { (pos < len) && { c := data.at pos; c != 34 } }.while_do {
+        if (c = 92) then {
+          pos := pos + 2
+        } else {
+          pos := pos + 1
+        }
+      }
+      if ((pos < len) && { data.at pos = 34 }) then {
+        pos := pos + 1
+        str_count := str_count + 1
+        ok := True
+      }
+    }
+    ok
+  )
+
+  - parse_number :Boolean <-
+  ( + start:Int
+    + c:Uint8
+    start := pos
+    if ((pos < len) && { data.at pos = 45 }) then { pos := pos + 1; }
+    { (pos < len) && { c := data.at pos; (c >= 48) && { c <= 57 } } }.while_do {
+      pos := pos + 1
+    }
+    if ((pos < len) && { data.at pos = 46 }) then {
+      pos := pos + 1
+      { (pos < len) && { c := data.at pos; (c >= 48) && { c <= 57 } } }.while_do {
+        pos := pos + 1
+      }
+    }
+    if ((pos < len) && { (data.at pos = 101) || { data.at pos = 69 } }) then {
+      pos := pos + 1
+      if ((pos < len) && { (data.at pos = 43) || { data.at pos = 45 } }) then { pos := pos + 1; }
+      { (pos < len) && { c := data.at pos; (c >= 48) && { c <= 57 } } }.while_do {
+        pos := pos + 1
+      }
+    }
+    if (pos > start) then { num_count := num_count + 1; }
+    pos > start
+  )
+
+  - parse_value :Boolean <-
+  ( + ok:Boolean
+    + c:Uint8
+    skip_ws
+    if (pos < len) then {
+      c := data.at pos
+      if (c = 123) then {
+        ok := parse_object
+      }.elseif { c = 91 } then {
+        ok := parse_array
+      }.elseif { c = 34 } then {
+        ok := parse_string
+      }.elseif { (c = 116) && { pos + 3 < len } && { data.at (pos + 1) = 114 } && { data.at (pos + 2) = 117 } && { data.at (pos + 3) = 101 } } then {
+        pos := pos + 4
+        ok := True
+      }.elseif { (c = 102) && { pos + 4 < len } && { data.at (pos + 1) = 97 } && { data.at (pos + 2) = 108 } && { data.at (pos + 3) = 115 } && { data.at (pos + 4) = 101 } } then {
+        pos := pos + 5
+        ok := True
+      }.elseif { (c = 110) && { pos + 3 < len } && { data.at (pos + 1) = 117 } && { data.at (pos + 2) = 108 } && { data.at (pos + 3) = 108 } } then {
+        pos := pos + 4
+        ok := True
+      } else {
+        ok := parse_number
+      }
+    }
+    ok
+  )
+
+  - parse_object :Boolean <-
+  ( + ok:Boolean
+    + done:Boolean
+    pos := pos + 1
+    obj_count := obj_count + 1
+    skip_ws
+    if ((pos < len) && { data.at pos = 125 }) then {
+      pos := pos + 1
+      ok := True
+    } else {
+      ok := True
+      { ok && {! done} }.while_do {
+        skip_ws
+        ok := parse_string
+        if (ok) then {
+          skip_ws
+          if ((pos < len) && { data.at pos = 58 }) then {
+            pos := pos + 1
+            ok := parse_value
+            if (ok) then {
+              skip_ws
+              if ((pos < len) && { data.at pos = 44 }) then {
+                pos := pos + 1
+              }.elseif { (pos < len) && { data.at pos = 125 } } then {
+                pos := pos + 1
+                done := True
+              } else {
+                ok := False
+              }
+            }
+          } else {
+            ok := False
+          }
+        }
+      }
+    }
+    ok
+  )
+
+  - parse_array :Boolean <-
+  ( + ok:Boolean
+    + done:Boolean
+    pos := pos + 1
+    arr_count := arr_count + 1
+    skip_ws
+    if ((pos < len) && { data.at pos = 93 }) then {
+      pos := pos + 1
+      ok := True
+    } else {
+      ok := True
+      { ok && {! done} }.while_do {
+        ok := parse_value
+        if (ok) then {
+          skip_ws
+          if ((pos < len) && { data.at pos = 44 }) then {
+            pos := pos + 1
+          }.elseif { (pos < len) && { data.at pos = 93 } } then {
+            pos := pos + 1
+            done := True
+          } else {
+            ok := False
+          }
+        }
+      }
+    }
+    ok
+  )
+
+Public
+
+  - main <-
+  ( + path:String
+    + f:Pointer
+    + sz:Int
+    + nread:Int
+    + ok:Boolean
+    if (Command_args.upper < 1) then {
+      "Usage: ljson <file.json>".println
+      System.exit 1
+    }
+    path := Command_args.at 1
+    f := File_utils.open_read path
+    if (f = NULL) then {
+      "Error: cannot open file".println
+      System.exit 1
+    }
+    sz := File_utils.size f
+    data := C_array Uint8.create sz
+    nread := File_utils.read_raw f in data size sz
+    File_utils.close f
+    len := nread
+    pos := 0
+    ok := parse_value
+    if (ok) then {
+      Out # "Valid JSON | objects: " # obj_count # ", arrays: " # arr_count # ", strings: " # str_count # ", numbers: " # num_count # '\n'
+    } else {
+      Out # "Invalid JSON at byte " # pos # '\n'
+      System.exit 1
+    }
+  )
