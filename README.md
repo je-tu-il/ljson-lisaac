@@ -9,14 +9,16 @@
 ```text
 Execution Time (ms) — Lower is better
 ──────────────────────────────────────────────────────────────────────
-ljson (LisaacΩ AVX2 + Win32)  ███                                      48.5 ms  [13.6x faster!]
-Python json.load (C ext)      ████████████████████████████████████    661.8 ms
+Rust 1.99 (-O3 native)        ███                                       48.2 ms
+ljson (LisaacΩ AVX2 + Win32)  ███                                       48.5 - 50.1 ms  [On par with Rust!]
+Python json.load (C ext)      ████████████████████████████████████     661.8 ms
 ```
 
 | Tool | Time (20 MB JSON) | Speedup vs Python |
 | :--- | :---: | :---: |
 | **`Python json.load`** *(CPython C extension)* | 661.8 ms | 1.0x |
-| **`ljson` (LisaacΩ AVX2)** | **48.5 ms** | **13.6x** |
+| **Rust 1.99 (`-O3 -C target-cpu=native`)** | 48.2 ms | 13.7x |
+| **`ljson` (LisaacΩ AVX2)** | **48.5 – 50.1 ms** | **13.6x** |
 
 ---
 
